@@ -131,6 +131,11 @@ waits. These task wait limits are currently defined in code, not Admin Config.
 
 ## Systemd From Source
 
+For automatic deployments from the internal GitLab repository to a Debian 13
+Proxmox/LXC container, see the [GitLab Runner deployment guide](deployment/README.md).
+It uses a protected shell Runner, persistent external configuration and MongoDB,
+versioned releases, and application rollback on failed readiness checks.
+
 On Linux with systemd, generate units using the absolute location of this
 checkout and the Node executable running the generator:
 

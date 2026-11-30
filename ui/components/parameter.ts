@@ -25,15 +25,12 @@ const evaluateParam = memoize(
     const lit = exp.evaluate((e): Expression.Literal => {
       if (e instanceof Expression.Literal) return e;
       if (e instanceof Expression.Parameter) {
-        let v = obj[e.path.toString()];
+        const v = obj[e.path.toString()];
         if (v) {
           timestamp = Math.min(
             timestamp,
             obj[e.path.toString() + ":valueTimestamp"] ?? 0,
           );
-          const t = obj[e.path.toString() + ":type"];
-          if (t === "xsd:dateTime" && typeof v === "number")
-            v = new Date(v).toLocaleString();
           const val = new Expression.Literal(v);
           valueMap.set(val, e.path.toString());
           return val;
@@ -52,10 +49,21 @@ const evaluateParam = memoize(
       return new Expression.Literal(null);
     });
 
+    const parameter = valueMap.get(lit);
+    let value = lit.value;
+    // Format dateTime only for display; converting earlier breaks functions
+    // like DATE_STRING that re-parse the value (locale strings aren't parseable)
+    if (
+      parameter &&
+      typeof value === "number" &&
+      obj[parameter + ":type"] === "xsd:dateTime"
+    )
+      value = new Date(value).toLocaleString();
+
     return {
-      value: lit.value,
+      value,
       timestamp,
-      parameter: valueMap.get(lit) as string,
+      parameter: parameter as string,
     };
   },
 );

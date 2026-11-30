@@ -1,0 +1,29 @@
+workflow:
+  rules:
+    - if:
+        '$CI_COMMIT_BRANCH == "master" && $CI_COMMIT_REF_PROTECTED == "true" &&
+        ($CI_PIPELINE_SOURCE == "push" || $CI_PIPELINE_SOURCE == "web")'
+    - when: never
+
+stages:
+  - deploy
+
+deploy:
+  stage: deploy
+  tags:
+    - genieacs-production
+  resource_group: genieacs-production
+  environment:
+    name: production
+  interruptible: false
+  timeout: 40m
+  script:
+    - node --version
+    - npm ci --include=optional --no-audit --no-fund
+    - npm test
+    - ./node_modules/.bin/tsgo --noEmit
+    - ./node_modules/.bin/tsgo -p seed/tsconfig.json
+    - ./node_modules/.bin/eslint 'bin/*.ts' 'lib/**/*.ts' 'ui/**/*.ts'
+      'test/**/*.ts' 'build/**/*.ts' 'seed/*'
+    - npm run build
+    - bash deployment/deploy.sh

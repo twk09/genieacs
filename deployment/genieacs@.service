@@ -1,0 +1,29 @@
+[Unit]
+Description=GenieACS %i
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=genieacs
+Group=genieacs
+WorkingDirectory=/opt/genieacs/current
+Environment=NODE_ENV=production
+Environment=GENIEACS_CONFIG_DIR=/etc/genieacs
+EnvironmentFile=/etc/genieacs/genieacs.env
+ExecStart=/usr/bin/node /opt/genieacs/current/dist/bin/genieacs-%i
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=60s
+KillMode=control-group
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/log/genieacs
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
