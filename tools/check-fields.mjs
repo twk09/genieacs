@@ -156,6 +156,16 @@ function loadDeclarations() {
       const attrs = [...m[2].matchAll(/(\w+)\s*:/g)].map((x) => x[1]);
       decls.push({ file, path: m[1], attrs });
     }
+    // discover("A.B.*", t) in default.js declares {path} on every level
+    for (const d of src.matchAll(/\bdiscover\(\s*"([^"]+)"/g)) {
+      const segs = d[1].split(".");
+      for (let i = 1; i < segs.length; i++)
+        decls.push({
+          file,
+          path: `${segs.slice(0, i).join(".")}.*`,
+          attrs: ["path"],
+        });
+    }
   }
   return decls;
 }
@@ -303,6 +313,17 @@ function check(pattern, map, lastInform, root) {
   return res;
 }
 
+const GENERIC_LEAVES = new Set([
+  "Alias",
+  "Status",
+  "Enable",
+  "Name",
+  "Type",
+  "Description",
+  "Value",
+  "LowerLayers",
+]);
+
 function suggest(pattern, map) {
   const out = new Set();
   const root = rootOf(map);
@@ -323,19 +344,26 @@ function suggest(pattern, map) {
       .filter((k) => map.get(k).hasValue)
       .slice(0, 5))
       out.add(`other index: ${k} = ${JSON.stringify(map.get(k).value)}`);
-  // Same leaf name anywhere, preferring the same parent object name
+  // Same leaf name elsewhere. Generic names (Alias, Status, ...) only count
+  // when the nearest named object matches too, e.g. "SSID" in SSID.*.SSID.
   const segs = pattern.split(".");
   const leaf = segs[segs.length - 1];
   if (leaf !== "*") {
-    const parentName = segs.length > 2 ? segs[segs.length - 2] : null;
+    const named = (p) =>
+      p
+        .split(".")
+        .slice(0, -1)
+        .filter((x) => x !== "*" && !/^\d+$/.test(x))
+        .pop();
+    const parentName = named(pattern);
+    const generic = GENERIC_LEAVES.has(leaf);
     const hits = [...map.keys()].filter(
-      (k) => k.endsWith(`.${leaf}`) && map.get(k).hasValue,
+      (k) =>
+        k.endsWith(`.${leaf}`) &&
+        map.get(k).hasValue &&
+        (!generic || named(k) === parentName),
     );
-    hits.sort(
-      (a, b) =>
-        (parentName && b.includes(`.${parentName}.`)) -
-        (parentName && a.includes(`.${parentName}.`)),
-    );
+    hits.sort((a, b) => (named(b) === parentName) - (named(a) === parentName));
     for (const k of hits.slice(0, 5))
       out.add(`same name: ${k} = ${JSON.stringify(map.get(k).value)}`);
   }
