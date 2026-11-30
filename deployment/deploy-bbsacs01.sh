@@ -10,6 +10,15 @@ STATE_DIR="$APP_DIR/.deploy"
 SERVICES=(genieacs-cwmp.service genieacs-nbi.service genieacs-fs.service genieacs-ui.service)
 SYSTEMCTL=/usr/bin/systemctl
 
+# One unit per call: sudoers grants "systemctl stop|start <unit>" per unit.
+units() {
+  local action=$1 service status=0
+  for service in "${SERVICES[@]}"; do
+    sudo -n "$SYSTEMCTL" "$action" "$service" || status=1
+  done
+  return "$status"
+}
+
 if [[ ${CI_PROJECT_PATH:-} != project-bbs/genieacs-cwb ||
   ${CI_COMMIT_BRANCH:-} != master ||
   ${CI_COMMIT_REF_PROTECTED:-} != true ||
@@ -80,12 +89,12 @@ wait_healthy() {
 rollback() {
   trap - ERR INT TERM
   echo "Deployment failed; restoring the previous dist/." >&2
-  sudo -n "$SYSTEMCTL" stop "${SERVICES[@]}" || true
+  units stop || true
   if [[ -d "$previous" ]]; then
     rm -rf "$STATE_DIR/dist.failed"
     [[ -d "$APP_DIR/dist" ]] && mv -T "$APP_DIR/dist" "$STATE_DIR/dist.failed"
     if mv -T "$previous" "$APP_DIR/dist" &&
-      sudo -n "$SYSTEMCTL" start "${SERVICES[@]}" && wait_healthy; then
+      units start && wait_healthy; then
       echo "Previous release restored. Failed build kept in $STATE_DIR/dist.failed" >&2
     else
       echo "ROLLBACK FAILED. Inspect the GenieACS services immediately." >&2
@@ -97,11 +106,11 @@ rollback() {
 }
 
 trap rollback ERR INT TERM
-sudo -n "$SYSTEMCTL" stop "${SERVICES[@]}"
+units stop
 rm -rf "$previous"
 mv -T "$APP_DIR/dist" "$previous"
 mv -T "$staged" "$APP_DIR/dist"
-sudo -n "$SYSTEMCTL" start "${SERVICES[@]}"
+units start
 wait_healthy
 trap - ERR INT TERM
 

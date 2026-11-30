@@ -55,8 +55,14 @@ runuser -u thiago -- npm --version
 Run `visudo -f /etc/sudoers.d/genieacs-ci` and add exactly:
 
 ```sudoers
-thiago ALL=(root) NOPASSWD: /usr/bin/systemctl stop genieacs-cwmp.service genieacs-nbi.service genieacs-fs.service genieacs-ui.service
-thiago ALL=(root) NOPASSWD: /usr/bin/systemctl start genieacs-cwmp.service genieacs-nbi.service genieacs-fs.service genieacs-ui.service
+thiago ALL=(root) NOPASSWD: /usr/bin/systemctl stop genieacs-cwmp.service
+thiago ALL=(root) NOPASSWD: /usr/bin/systemctl stop genieacs-nbi.service
+thiago ALL=(root) NOPASSWD: /usr/bin/systemctl stop genieacs-fs.service
+thiago ALL=(root) NOPASSWD: /usr/bin/systemctl stop genieacs-ui.service
+thiago ALL=(root) NOPASSWD: /usr/bin/systemctl start genieacs-cwmp.service
+thiago ALL=(root) NOPASSWD: /usr/bin/systemctl start genieacs-nbi.service
+thiago ALL=(root) NOPASSWD: /usr/bin/systemctl start genieacs-fs.service
+thiago ALL=(root) NOPASSWD: /usr/bin/systemctl start genieacs-ui.service
 ```
 
 ```bash
@@ -113,9 +119,9 @@ To go back to the previous build (as `thiago`):
 
 ```bash
 cd /home/thiago/genieacs
-sudo /usr/bin/systemctl stop genieacs-cwmp.service genieacs-nbi.service genieacs-fs.service genieacs-ui.service
+for s in cwmp nbi fs ui; do sudo /usr/bin/systemctl stop genieacs-$s.service; done
 mv -T dist .deploy/dist.bad && mv -T .deploy/dist.previous dist
-sudo /usr/bin/systemctl start genieacs-cwmp.service genieacs-nbi.service genieacs-fs.service genieacs-ui.service
+for s in cwmp nbi fs ui; do sudo /usr/bin/systemctl start genieacs-$s.service; done
 ```
 
 The next push to `master` deploys again. To keep the rollback, revert the
