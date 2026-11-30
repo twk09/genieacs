@@ -6,7 +6,23 @@ groups:
       - "'informinterval'"
       - "'uptime'"
       - "'voip'"
+      - "'datamodel'"
 charts:
+  datamodel:
+    label: "'Data model'"
+    slices:
+      1_tr181:
+        color: "'#3182bd'"
+        filter: Tags.TR181 IS NOT NULL
+        label: "'TR-181 (Device)'"
+      2_tr098:
+        color: "'#e6550d'"
+        filter: Tags.TR098 IS NOT NULL
+        label: "'TR-098 (InternetGatewayDevice)'"
+      3_unknown:
+        color: "'#cccccc'"
+        filter: Tags.TR181 IS NULL AND Tags.TR098 IS NULL
+        label: "'Not tagged yet'"
   faults:
     label: "'Faults'"
     slices:
