@@ -11,10 +11,10 @@ stages:
 deploy:
   stage: deploy
   tags:
-    - genieacs-production
-  resource_group: genieacs-production
+    - genieacs-bbsacs01
+  resource_group: genieacs-bbsacs01
   environment:
-    name: production
+    name: bbsacs01
   interruptible: false
   timeout: 40m
   script:
@@ -26,4 +26,6 @@ deploy:
     - ./node_modules/.bin/eslint 'bin/*.ts' 'lib/**/*.ts' 'ui/**/*.ts'
       'test/**/*.ts' 'build/**/*.ts' 'seed/*'
     - npm run build
-    - bash deployment/deploy.sh
+    # Target: existing bbsacs01 install. For the Debian 13 LXC layout use
+    # deployment/deploy.sh with the genieacs-production runner instead.
+    - bash deployment/deploy-bbsacs01.sh

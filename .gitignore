@@ -2,6 +2,7 @@
 node_modules
 dist
 .dev
+.deploy
 config/config.json
 config/provisions/inform.js
 docs/_build

@@ -5,6 +5,23 @@ ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PID_DIR="$ROOT_DIR/.dev/pids"
 SERVICES=(genieacs-cwmp genieacs-nbi genieacs-fs genieacs-ui)
 
+case "${1:-}" in
+  -h|--help)
+    cat <<EOF
+Usage: $(basename "$0")
+
+Stops the GenieACS services started by start-dev.sh (tracked in $PID_DIR).
+Services installed as systemd units are not touched; stop those with:
+  sudo systemctl stop ${SERVICES[*]}
+EOF
+    exit 0
+    ;;
+  "") ;;
+  *) echo "Unknown option: $1 (use --help)" >&2; exit 2 ;;
+esac
+
+stopped=0
+
 process_matches() {
   local pid="$1"
   local executable="$2"
@@ -39,4 +56,13 @@ for service in "${SERVICES[@]}"; do
 
   rm -f "$pid_file"
   echo "Stopped $service (pid $pid)."
+  stopped=$((stopped + 1))
 done
+
+if (( stopped == 0 )); then
+  echo "No services started by start-dev.sh were running."
+  if pgrep -f -- "$ROOT_DIR/dist/bin/genieacs-" >/dev/null 2>&1; then
+    echo "GenieACS processes are still running, probably as systemd units. Stop them with:"
+    echo "  sudo systemctl stop ${SERVICES[*]}"
+  fi
+fi
