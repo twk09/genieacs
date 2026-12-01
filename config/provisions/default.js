@@ -98,6 +98,13 @@ if (tr181) {
     value: now,
   });
 
+  // Model-independent values (config/virtual-parameters), recomputed on
+  // every inform from the values fetched above
+  declare("VirtualParameters.WAN_IP", { value: now });
+  declare("VirtualParameters.WAN_MAC", { value: now });
+  declare("VirtualParameters.SSID_2G", { value: now });
+  declare("VirtualParameters.SSID_5G", { value: now });
+
   // Vendor extensions (ignored on models without them)
   declare("Device.Services.X_Dzsi.*", { value: now });
   declare("Device.Services.X_Dzsi.CloudCheck.*", { value: now });

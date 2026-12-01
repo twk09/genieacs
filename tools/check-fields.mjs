@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Checks the parameter paths used by the UI (config/ui/*.yaml) and the
-// provisions (config/provisions/*.js) against what devices actually report,
+// Checks the parameter paths used by the UI (config/ui/*.yaml), the
+// provisions (config/provisions/*.js) and the virtual parameters
+// (config/virtual-parameters/*.js) against what devices actually report,
 // using the NBI. Read-only unless --live is given.
 //
 //   node tools/check-fields.mjs                       # recent devices, summary
@@ -97,7 +98,10 @@ const opts = {
 }
 
 // ------------------------------------------------------------ field sources
-const PATH_RE = /\b(?:Device|InternetGatewayDevice|DeviceID)(?:\.[\w\-*]+)+/g;
+const PATH_RE =
+  /\b(?:Device|InternetGatewayDevice|DeviceID|VirtualParameters)(?:\.[\w\-*]+)+/g;
+// Roots that every device has, whatever its data model
+const COMMON_ROOTS = new Set(["DeviceID", "VirtualParameters", "Tags"]);
 const unquote = (s) => String(s).replace(/^'(.*)'$/, "$1");
 
 function loadUiFields() {
@@ -145,11 +149,13 @@ function loadUiFields() {
 
 function loadDeclarations() {
   const decls = [];
-  const dir = join(ROOT, "config/provisions");
-  for (const file of readdirSync(dir).filter(
-    (f) => f.endsWith(".js") && !f.endsWith(".example.js"),
-  )) {
-    const src = readFileSync(join(dir, file), "utf8");
+  const files = ["provisions", "virtual-parameters"].flatMap((d) =>
+    readdirSync(join(ROOT, "config", d))
+      .filter((f) => f.endsWith(".js") && !f.endsWith(".example.js"))
+      .map((f) => `${d}/${f}`),
+  );
+  for (const file of files) {
+    const src = readFileSync(join(ROOT, "config", file), "utf8");
     const re = /declare\(\s*"([^"]+)"\s*,\s*\{([^}]*)\}/g;
     let m;
     while ((m = re.exec(src))) {
@@ -263,7 +269,7 @@ function check(pattern, map, lastInform, root) {
     !keys.length &&
     root !== "?" &&
     patternRoot !== root &&
-    patternRoot !== "DeviceID"
+    !COMMON_ROOTS.has(patternRoot)
   ) {
     res.status = "WRONG_ROOT";
     return res;
@@ -276,7 +282,18 @@ function check(pattern, map, lastInform, root) {
       const anc = segs.slice(0, i).join(".");
       if (matchKeys(anc, map).length) {
         res.ancestor = anc;
-        res.notes.push(`deepest existing ancestor: ${anc}`);
+        // The table exists but has no rows: nothing to show, not a config
+        // problem (e.g. no LAN clients connected right now)
+        if (segs[i] === "*") {
+          res.status = "EMPTY_TABLE";
+          res.table = anc;
+          const counts = matchKeys(`${anc}NumberOfEntries`, map)
+            .filter((k) => map.get(k).hasValue)
+            .map((k) => `${k} = ${JSON.stringify(map.get(k).value)}`);
+          res.notes.push(
+            `table ${anc} exists with no rows${counts.length ? ` (${counts.slice(0, 3).join(", ")})` : ""}`,
+          );
+        } else res.notes.push(`deepest existing ancestor: ${anc}`);
         break;
       }
     }
@@ -454,12 +471,15 @@ async function getTraceFaults(id) {
 }
 
 // --------------------------------------------------------------- reporting
+// Statuses that do not count as a problem in the fleet summary
+const FINE = new Set(["OK", "WRONG_ROOT", "EMPTY_TABLE"]);
 const STATUS_ORDER = [
   "WRONG_ROOT",
   "MISSING",
   "NOT_FETCHED",
   "EMPTY",
   "PARTIAL",
+  "EMPTY_TABLE",
   "STALE",
   "OK",
 ];
@@ -522,8 +542,7 @@ function allPatterns(fields, decls) {
   const seen = new Map();
   for (const f of fields)
     if (!seen.has(f.path)) seen.set(f.path, `${f.source}: ${f.label}`);
-  for (const d of decls)
-    if (!seen.has(d.path)) seen.set(d.path, `provisions/${d.file}`);
+  for (const d of decls) if (!seen.has(d.path)) seen.set(d.path, d.file);
   for (const p of opts.paths) seen.set(p, "--path");
   return seen;
 }
@@ -540,7 +559,8 @@ async function deviceReport(id, patterns) {
     if (pattern.startsWith("DeviceID.")) continue;
     const r = check(pattern, map, lastInform, root);
     r.where = where;
-    if (r.status !== "OK") r.suggestions = suggest(pattern, map);
+    if (r.status !== "OK" && r.status !== "EMPTY_TABLE")
+      r.suggestions = suggest(pattern, map);
     results.push(r);
   }
   results.sort(
@@ -586,6 +606,22 @@ function printDevice(rep) {
     subtrees.get(key).push(r);
   }
   const grouped = new Set();
+  // Tables without rows: one line per table instead of one per column
+  const emptyTables = new Map();
+  for (const r of rep.results) {
+    if (r.status !== "EMPTY_TABLE") continue;
+    if (!emptyTables.has(r.table)) emptyTables.set(r.table, []);
+    emptyTables.get(r.table).push(r);
+  }
+  for (const [table, list] of emptyTables) {
+    console.log(
+      `\n[EMPTY_TABLE] ${list[0].notes[0]}; ${list.length} path(s) under it have nothing to show:`,
+    );
+    for (const r of list.slice(0, 4))
+      console.log(`    ${r.pattern}   (${r.where})`);
+    if (list.length > 4) console.log(`    ... and ${list.length - 4} more`);
+    for (const r of list) grouped.add(r);
+  }
   for (const [key, list] of subtrees) {
     if (list.length < 2) continue;
     const [obj, kind] = key.split("|");
@@ -779,7 +815,7 @@ async function main() {
           (s = { where: r.where, counts: {}, products: {} }),
         );
       s.counts[r.status] = (s.counts[r.status] ?? 0) + 1;
-      if (r.status !== "OK" && r.status !== "WRONG_ROOT")
+      if (!FINE.has(r.status))
         s.products[productOf(_id)] = (s.products[productOf(_id)] ?? 0) + 1;
     }
   }
@@ -807,11 +843,11 @@ async function main() {
       "Mixed TR-181 (Device) and TR-098 (InternetGatewayDevice) devices: paths for the other root show as WRONG_ROOT and are empty in the UI for those devices.",
     );
   console.log("Paths that are not OK on every device (worst first):\n");
-  // WRONG_ROOT is reported once above; rank by the other problems
-  const rows = [...stats.entries()].filter(
-    ([, s]) => (s.counts.OK ?? 0) + (s.counts.WRONG_ROOT ?? 0) < list.length,
-  );
-  rows.sort((a, b) => (a[1].counts.OK ?? 0) - (b[1].counts.OK ?? 0));
+  // WRONG_ROOT is reported once above and an empty table is not a config
+  // problem; rank by the other statuses
+  const fine = (s) => [...FINE].reduce((n, k) => n + (s.counts[k] ?? 0), 0);
+  const rows = [...stats.entries()].filter(([, s]) => fine(s) < list.length);
+  rows.sort((a, b) => fine(a[1]) - fine(b[1]));
   for (const [p, s] of rows) {
     const counts = STATUS_ORDER.filter((k) => s.counts[k])
       .map((k) => `${k}=${s.counts[k]}`)

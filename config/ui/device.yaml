@@ -45,10 +45,15 @@
                   parameters:
                     - Device.DeviceInfo.UpTime
                     - Device.Services.VoiceService.1.SIP.Network.1.*
+                    - VirtualParameters.*
             - label: "'WAN IP'"
-              parameter: Device.IP.Interface.2.IPv4Address.1.IPAddress
-            - label: "'MAC address'"
-              parameter: Device.WANDevice.1.WANConnectionDevice.1.WANIPConnection.1.MACAddress
+              parameter: VirtualParameters.WAN_IP
+            - label: "'WAN MAC address'"
+              parameter: VirtualParameters.WAN_MAC
+            - label: "'SSID 2.4 GHz'"
+              parameter: VirtualParameters.SSID_2G
+            - label: "'SSID 5 GHz'"
+              parameter: VirtualParameters.SSID_5G
             - label: "'Uptime'"
               parameter: Device.DeviceInfo.UpTime
             - label: "'CPU usage'"

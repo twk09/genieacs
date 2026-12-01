@@ -7,12 +7,12 @@
   parameter: DeviceID.ProductClass
 - label: "'Software version'"
   parameter: Device.DeviceInfo.SoftwareVersion
-- label: "'IP'"
-  parameter: Device.IP.Interface.2.IPv4Address.1.IPAddress
+- label: "'WAN IP'"
+  parameter: VirtualParameters.WAN_IP
 - label: "'SSID 2.4Ghz'"
-  parameter: Device.WiFi.SSID.1.SSID
+  parameter: VirtualParameters.SSID_2G
 - label: "'SSID 5Ghz'"
-  parameter: Device.WiFi.SSID.2.SSID
+  parameter: VirtualParameters.SSID_5G
 - element: "'span.inform'"
   label: "'Last inform'"
   parameter: DATE_STRING(Events.Inform)

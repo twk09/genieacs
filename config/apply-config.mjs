@@ -1,7 +1,8 @@
-// Applies config/ui/*.yaml and config/provisions/*.js to a running genieacs-ui.
+// Applies config/ui/*.yaml, config/provisions/*.js and
+// config/virtual-parameters/*.js to a running genieacs-ui.
 // Usage: node config/apply-config.mjs [--dry-run]
 // Env: UI_URL (default http://127.0.0.1:3000), UI_USER, UI_PASSWORD (default admin/admin)
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import YAML from "yaml";
 
@@ -156,7 +157,42 @@ async function applyProvision(name) {
   });
 }
 
+// Every config/virtual-parameters/<NAME>.js becomes VirtualParameters.<NAME>,
+// with the "_*.js" helper files put in front of it. Virtual parameters that
+// exist only on the server are left alone.
+async function applyVirtualParameters() {
+  const vpDir = dir("virtual-parameters/");
+  const files = readdirSync(vpDir)
+    .filter((f) => f.endsWith(".js"))
+    .sort();
+  const helpers = files
+    .filter((f) => f.startsWith("_"))
+    .map((f) => readFileSync(vpDir + f, "utf8"))
+    .join("\n");
+  for (const file of files.filter((f) => !f.startsWith("_"))) {
+    const name = file.slice(0, -3);
+    const script = `${helpers}\n${readFileSync(vpDir + file, "utf8")}`;
+    const filter = `_id = "${name}"`;
+    const res = await api(
+      `/api/virtualParameters/?filter=${encodeURIComponent(filter)}`,
+    );
+    const [current] = await res.json();
+    if (current?.script === script) {
+      console.log(`virtual parameter ${name}: unchanged`);
+      continue;
+    }
+    console.log(`virtual parameter ${name}: ${current ? "update" : "create"}`);
+    if (DRY_RUN) continue;
+    await api(`/api/virtualParameters/${encodeURIComponent(name)}`, {
+      method: "PUT",
+      body: { _id: name, script },
+    });
+  }
+}
+
 await login();
+// Virtual parameters first: the provisions and UI refer to them
+await applyVirtualParameters();
 for (const name of UI_SECTIONS) await applyUiSection(name);
 for (const name of PROVISIONS) await applyProvision(name);
 console.log(DRY_RUN ? "Dry run, nothing was changed." : "Done.");
